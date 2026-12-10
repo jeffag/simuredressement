@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>SimuRedressement</title>
+    <meta name="description" content="Transformateur, redressement simple et double alternance, filtrage par condensateur : schéma animé et oscillogrammes (Bac Pro CIEL)." />
+    <meta name="theme-color" content="#0b111c" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <link rel="stylesheet" href="./css/style.css" />
+    <script>
+      // Thème choisi (mémorisé), sinon celui de l'appareil ; avant l'affichage pour éviter un flash
+      document.documentElement.dataset.theme =
+        localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'sombre' : 'clair');
+    </script>
+  </head>
+  <body>
+    <header class="barre" id="barre">
+      <div class="logo"><img src="./icons/icon.svg" alt="" /><div><b>Simu<em>Redressement</em></b><span>Transformateur, pont de diodes et filtrage · Bac Pro CIEL</span></div></div>
+      <div class="puces" aria-label="Réglages en cours">
+        <span class="puce"><i>U<sub>s</sub> eff</i><b id="pUs">—</b></span>
+        <span class="puce"><i>Montage</i><b id="pMontage">—</b></span>
+        <span class="puce"><i>Filtrage</i><b id="pFiltre">—</b></span>
+        <span class="puce"><i>U<sub>moy</sub> sortie</i><b id="pUmoy">—</b></span>
+      </div>
+      <nav class="actions">
+        <button type="button" class="bouton-barre theme" id="theme" title="Basculer entre le mode clair et le mode sombre" aria-label="Mode clair ou sombre"><span class="ic-soleil">☀</span><span class="ic-lune">☾</span></button>
+        <a class="bouton-barre lien" href="#mesures">Entraînement <span aria-hidden="true">↓</span></a>
+        <button type="button" class="bouton-barre plein" id="pleinEcran" title="Afficher le simulateur en plein écran">⛶ Plein écran</button>
+      </nav>
+    </header>
+
+    <section class="scene" id="scene" aria-label="Montage redresseur">
+      <div class="console">
+        <div class="poste">
+          <div class="gauche">
+            <div class="schema-cadre">
+              <svg id="schema" viewBox="0 0 960 290" role="img" aria-label="Schéma : réseau 230 V, transformateur, redresseur, condensateur et charge"></svg>
+            </div>
+            <div class="ecran-cadre" id="ecranCadre">
+              <canvas id="ecran" role="img" aria-label="Oscillogrammes : tension du secondaire en haut, tension redressée en bas"></canvas>
+            </div>
+          </div>
+
+          <div class="commandes" id="commandes">
+            <fieldset class="bloc v1">
+              <legend><span class="pastille"></span>Transformateur</legend>
+              <p class="note">Primaire : réseau 230 V ~</p>
+              <label class="reglage"><span>Secondaire <i>U</i><sub>s</sub></span>
+                <input type="range" id="us" min="3" max="24" step="1" /><output id="usVal"></output></label>
+              <p class="note" id="rapport"></p>
+            </fieldset>
+
+            <fieldset class="bloc redr">
+              <legend><span class="pastille"></span>Redressement</legend>
+              <label class="radio"><input type="radio" name="montage" value="simple" /> Simple alternance (1 diode)</label>
+              <label class="radio"><input type="radio" name="montage" value="double" checked /> Double alternance (pont de diodes)</label>
+              <label class="reglage"><span>Seuil <i>U</i><sub>D</sub></span>
+                <select id="seuil">
+                  <option value="0">diode idéale (0 V)</option>
+                  <option value="0.6">0,6 V</option>
+                  <option value="0.7" selected>0,7 V (silicium)</option>
+                </select>
+              </label>
+            </fieldset>
+
+            <fieldset class="bloc filtre">
+              <legend><span class="pastille"></span>Filtrage et charge</legend>
+              <label class="case"><input type="checkbox" id="avecC" /> Condensateur polarisé <i>C</i></label>
+              <label class="reglage"><span>Capacité <i>C</i></span>
+                <input type="range" id="cap" min="0" max="7" step="1" /><output id="capVal"></output></label>
+              <label class="reglage"><span>Charge <i>R</i></span>
+                <input type="range" id="res" min="0" max="7" step="1" /><output id="resVal"></output></label>
+            </fieldset>
+
+            <fieldset class="bloc temps">
+              <legend>Temps</legend>
+              <label class="reglage"><span>Fréquence <i>f</i></span>
+                <select id="freq">
+                  <option value="50" selected>50 Hz</option>
+                  <option value="60">60 Hz</option>
+                </select>
+              </label>
+              <div class="lecture">
+                <button type="button" class="btn rond" id="lire" title="Lecture / pause (barre d'espace)" aria-label="Lecture ou pause">⏸</button>
+                <button type="button" class="btn rond" id="zero" title="Revenir à t = 0" aria-label="Revenir à t = 0">⏮</button>
+                <input type="range" id="temps" min="0" max="3" step="0.0025" aria-label="Temps t" />
+              </div>
+              <label class="reglage"><span>Vitesse</span>
+                <input type="range" id="vitesse" min="0.25" max="2" step="0.25" /><output id="vitesseVal"></output></label>
+            </fieldset>
+
+            <div class="commandes-masque" id="commandesMasque" hidden>
+              <b>Réglages masqués</b>
+              <span>Mesurez sur les oscillogrammes&nbsp;!</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bas">
+          <div class="mesures" id="mesuresBloc" aria-live="polite"></div>
+          <div class="afficheur">
+            <span>Valeurs instantanées à <b id="tTexte">t = 0</b></span>
+            <output id="instant">—</output>
+          </div>
+        </div>
+      </div>
+      <div class="sous-scene">
+        <p class="raccourcis"><kbd>Vert</kbd> diodes passantes et trajet du courant <kbd>Espace</kbd> lecture / pause <kbd>← →</kbd> pas à pas</p>
+        <a class="defiler" href="#mesures">Entraînement et méthode <span aria-hidden="true">⌄</span></a>
+      </div>
+    </section>
+
+    <main class="sections" id="mesures">
+      <div class="titre-section">
+        <h2>Entraînement et méthode</h2>
+        <p>Un montage est tiré au hasard : mesurez les tensions sur les oscillogrammes.</p>
+      </div>
+      <div class="grille">
+        <section class="carte c-entr" aria-labelledby="titreEntr">
+          <div class="entr-tete">
+            <h2 id="titreEntr"><span class="num">1</span>Entraînement</h2>
+            <span class="score" id="score"></span>
+          </div>
+          <p class="consigne" id="consigne">
+            Cliquez sur « Nouvel exercice » : le montage est tiré au hasard et les réglages sont masqués.
+          </p>
+          <div class="entr-actions">
+            <label class="case"><input type="checkbox" id="exoC" checked /> avec condensateur de filtrage parfois</label>
+          </div>
+          <div class="entr-actions">
+            <button type="button" class="btn vert" id="nouveau">Nouvel exercice</button>
+            <button type="button" class="btn" id="quitter" hidden>Quitter l'exercice</button>
+          </div>
+
+          <form class="questions" id="questions" hidden autocomplete="off">
+            <div class="question" data-q="us">
+              <label for="rUs">Amplitude du secondaire <i>Û</i><sub>s</sub></label>
+              <input id="rUs" inputmode="decimal" /> <span class="unite">V</span><span class="verdict"></span>
+            </div>
+            <div class="question" data-q="ueff">
+              <label for="rUeff">Valeur efficace <i>U</i><sub>s</sub></label>
+              <input id="rUeff" inputmode="decimal" /> <span class="unite">V</span><span class="verdict"></span>
+            </div>
+            <div class="question" data-q="urmax">
+              <label for="rUrmax">Maximum de la sortie <i>U</i><sub>R max</sub></label>
+              <input id="rUrmax" inputmode="decimal" /> <span class="unite">V</span><span class="verdict"></span>
+            </div>
+            <div class="question" data-q="fr">
+              <label for="rFr">Fréquence de la sortie <i>f</i><sub>R</sub></label>
+              <input id="rFr" inputmode="decimal" /> <span class="unite">Hz</span><span class="verdict"></span>
+            </div>
+            <div class="question" data-q="montage">
+              <label for="rMontage">Type de redressement</label>
+              <select id="rMontage">
+                <option value="">—</option>
+                <option value="simple">simple alternance</option>
+                <option value="double">double alternance</option>
+              </select>
+              <span class="unite"></span><span class="verdict"></span>
+            </div>
+            <div class="question" data-q="du">
+              <label for="rDu">Ondulation Δ<i>U</i> (crête à crête)</label>
+              <input id="rDu" inputmode="decimal" /> <span class="unite">V</span><span class="verdict"></span>
+            </div>
+            <div class="entr-actions">
+              <button type="submit" class="btn vert">Vérifier</button>
+              <button type="button" class="btn" id="correction">Voir la correction</button>
+            </div>
+            <div class="bilan" id="bilan" hidden></div>
+            <div class="corrige" id="corrige" hidden></div>
+          </form>
+        </section>
+
+        <section class="carte c-aide">
+          <h2><span class="num">2</span>Redresser et filtrer</h2>
+          <ul>
+            <li><b>Transformateur</b> : il abaisse la tension du réseau. <i>U</i><sub>s</sub> = <i>m</i> × 230 V, avec <i>m</i> = <i>N</i><sub>2</sub>/<i>N</i><sub>1</sub>. Amplitude : <i>Û</i><sub>s</sub> = <i>U</i><sub>s</sub> × √2.</li>
+            <li><b>Simple alternance</b> : une diode ne laisse passer que les alternances positives. La sortie a la même fréquence que le réseau (<i>f</i>).</li>
+            <li><b>Double alternance</b> : le pont de diodes (pont de Graetz) retourne les alternances négatives. Deux diodes conduisent à chaque alternance ; la sortie a une fréquence double (2<i>f</i>).</li>
+            <li><b>Seuil des diodes</b> : chaque diode passante « prend » environ 0,7 V. <i>U</i><sub>R max</sub> = <i>Û</i><sub>s</sub> − 0,7 V (une diode) ou <i>Û</i><sub>s</sub> − 1,4 V (pont).</li>
+            <li><b>Valeur moyenne sans filtrage</b> : <i>U</i><sub>moy</sub> = <i>U</i><sub>R max</sub>/π (simple) ou 2<i>U</i><sub>R max</sub>/π (double).</li>
+            <li><b>Filtrage</b> : le condensateur se charge quand les diodes conduisent et se décharge dans <i>R</i> entre deux sommets. Ondulation approchée : Δ<i>U</i> ≈ <i>U</i><sub>R max</sub> / (<i>R C f</i><sub>R</sub>). Plus <i>R C</i> est grand, plus la tension est lisse.</li>
+            <li><b>Polarité</b> : le condensateur est polarisé (chimique) : sa borne + va du côté + de la sortie.</li>
+          </ul>
+        </section>
+      </div>
+      <footer class="pied">
+        D'après l'applet GeoGebra « Simulation redressement diode » de Jean-Philippe Potet
+        (<a href="https://www.geogebra.org/m/gmwn7u2b" target="_blank" rel="noopener">geogebra.org/m/gmwn7u2b</a>).
+      </footer>
+    </main>
+
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>
